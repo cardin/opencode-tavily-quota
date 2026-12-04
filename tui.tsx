@@ -151,11 +151,11 @@ function TavilyQuotaCommands(props: {
         description: "Re-fetch remaining Tavily API credits and show a summary",
         group: "Tavily",
         palette: true,
-          run: async () => {
+        run: async () => {
           const next = await props.refresh(true);
           const message =
             next.status === "ready"
-                ? formatQuotaSummary(next.snapshot, next.warning)
+              ? formatQuotaSummary(next.snapshot, next.warning)
               : next.status === "error"
                 ? next.message
                 : "still loading…";
