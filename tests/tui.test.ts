@@ -104,3 +104,64 @@ test("changing display settings does not mutate the quota snapshot", () => {
     monochrome[0].segments.find((segment) => segment.role === "percent")?.text,
   );
 });
+
+test("setup registers the refresh command directly in the plugin keymap layer", async () => {
+  const slots: string[] = [];
+  const toasts: Array<{ title?: string; message: string; variant?: string; sessionID?: string }> = [];
+  let layer: { mode?: string; commands?: Array<Record<string, unknown>> } | undefined;
+  const context = {
+    options: { refreshMs: 600_000 },
+    location: { directory: "/tmp" },
+    client: {
+      rpc() {
+        return {
+          async usage() {
+            return { ok: true, snapshot };
+          },
+          async invalidate() {
+            return { ok: true };
+          },
+        };
+      },
+    },
+    data: {
+      on() {
+        return () => {};
+      },
+      location: { default: () => ({ directory: "/tmp" }) },
+    },
+    ui: {
+      slot(claim: { append: string }) {
+        slots.push(claim.append);
+        return () => {};
+      },
+      router: { current: () => ({ type: "session", sessionID: "ses_tavily" }) },
+      toast: {
+        show(toast: { title?: string; message: string; variant?: string; sessionID?: string }) {
+          toasts.push(toast);
+        },
+      },
+    },
+    keymap: {
+      layer(factory: () => typeof layer) {
+        layer = factory();
+      },
+    },
+  };
+
+  const cleanup = await TavilyQuotaTuiPlugin.setup(context as never);
+  try {
+    assert.deepEqual(slots, ["sidebar.content"]);
+    const command = layer?.commands?.find(
+      (entry) => entry.id === "opencode-tavily-quota.refresh",
+    ) as { run?: () => Promise<void> } | undefined;
+    assert.ok(command?.run);
+    await command.run();
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0].title, "Tavily quota");
+    assert.match(toasts[0].message, /839 credits left/);
+    assert.equal(toasts[0].sessionID, "ses_tavily");
+  } finally {
+    if (typeof cleanup === "function") await cleanup();
+  }
+});

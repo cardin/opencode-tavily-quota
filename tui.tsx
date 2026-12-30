@@ -46,35 +46,14 @@ type ThemeColors = {
   low: RGBA;
 };
 
-/**
- * OpenCode 2.0.7 exposed `text.default` / `text.subdued`; later builds renamed
- * the leaves to `text.base` / `text.muted`. Read whichever the running build
- * provides so the plugin matches the built-in quota sections on both.
- */
-type LegacyTextTokens = ResolvedTheme["text"] & {
-  default?: RGBA;
-  subdued?: RGBA;
-};
-
-type LegacyFeedbackTokens = {
-  feedback?: {
-    success?: { base?: RGBA };
-    warning?: { base?: RGBA };
-    error?: { base?: RGBA };
-  };
-};
-
 function readThemeColors(theme: ResolvedTheme): ThemeColors {
-  const text = theme.text as LegacyTextTokens;
-  const feedback = (text as unknown as LegacyFeedbackTokens).feedback;
-  const base = text.default ?? text.base;
-  const muted = text.subdued ?? text.muted;
+  const { text } = theme;
   return {
-    text: base,
-    muted,
-    good: feedback?.success?.base ?? base,
-    warning: feedback?.warning?.base ?? base,
-    low: feedback?.error?.base ?? base,
+    text: text.base,
+    muted: text.muted,
+    good: text.feedback.success.base,
+    warning: text.feedback.warning.base,
+    low: text.feedback.error.base,
   };
 }
 
@@ -138,47 +117,6 @@ function TavilyQuotaSidebar(props: {
   );
 }
 
-function TavilyQuotaCommands(props: {
-  context: Context;
-  refresh: (force?: boolean) => Promise<ViewState>;
-}) {
-  props.context.keymap.layer(() => ({
-    mode: "global",
-    commands: [
-      {
-        id: `${PLUGIN_ID}.refresh`,
-        title: "Refresh Tavily quota",
-        description: "Re-fetch remaining Tavily API credits and show a summary",
-        group: "Tavily",
-        palette: true,
-        run: async () => {
-          const next = await props.refresh(true);
-          const message =
-            next.status === "ready"
-              ? formatQuotaSummary(next.snapshot, next.warning)
-              : next.status === "error"
-                ? next.message
-                : "still loading…";
-          const variant =
-            next.status === "error" ? "error" : next.status === "ready" && next.warning ? "warning" : "info";
-          // Tie the toast to the open session so the host can title it and offer
-          // to open it if the session's family is not on screen.
-          const route = props.context.ui.router.current();
-          const sessionID = route.type === "session" ? route.sessionID : undefined;
-          props.context.ui.toast.show({
-            title: "Tavily quota",
-            message,
-            variant,
-            sessionID,
-          });
-        },
-      },
-    ],
-  }));
-
-  return null;
-}
-
 export const TavilyQuotaTuiPlugin = Plugin.define({
   id: PLUGIN_ID,
   async setup(context) {
@@ -208,17 +146,44 @@ export const TavilyQuotaTuiPlugin = Plugin.define({
       render: () => <TavilyQuotaSidebar context={context} state={state} clock={clock} />,
     });
 
-    // `keymap.layer` reads Solid context, so it must be mounted from a slot
-    // component rather than called directly during plugin setup.
-    const stopCommands = context.ui.slot({
-      append: "app",
-      render: () => <TavilyQuotaCommands context={context} refresh={refresher.refresh} />,
-    });
+    // A keymap layer created during setup lives until the plugin deactivates.
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: `${PLUGIN_ID}.refresh`,
+          title: "Refresh Tavily quota",
+          description: "Re-fetch remaining Tavily API credits and show a summary",
+          group: "Tavily",
+          palette: true,
+          run: async () => {
+            const next = await refresher.refresh(true);
+            const message =
+              next.status === "ready"
+                ? formatQuotaSummary(next.snapshot, next.warning)
+                : next.status === "error"
+                  ? next.message
+                  : "still loading…";
+            const variant =
+              next.status === "error" ? "error" : next.status === "ready" && next.warning ? "warning" : "info";
+            // Tie the toast to the open session so the host can title it and offer
+            // to open it if the session's family is not on screen.
+            const route = context.ui.router.current();
+            const sessionID = route.type === "session" ? route.sessionID : undefined;
+            context.ui.toast.show({
+              title: "Tavily quota",
+              message,
+              variant,
+              sessionID,
+            });
+          },
+        },
+      ],
+    }));
 
     // Credential/integration changes can point at another Tavily account (or a
     // rotated key), so invalidate freshness and refetch without clearing the
-    // credential's rate-limit budget. The exact event
-    // names are from the OpenCode 2.2.x event declarations.
+    // credential's rate-limit budget.
     const unsubscribes = [
       context.data.on("credential.switched", (event) => {
         if (event.data.integrationID !== "tavily") return;
@@ -234,7 +199,6 @@ export const TavilyQuotaTuiPlugin = Plugin.define({
       refresher.dispose();
       for (const unsubscribe of unsubscribes) unsubscribe();
       stopSidebar();
-      stopCommands();
     };
   },
 });

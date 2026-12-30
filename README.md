@@ -20,7 +20,7 @@ you do not need to paste a key.
 
 ## Requirements
 
-- OpenCode 2.x
+- OpenCode 2.4 or later (tested with 2.7.0)
 - A Tavily account and API key
 
 ## Install
@@ -83,7 +83,7 @@ cannot bypass the 65-second minimum or an active rate-limit cooldown.
 Display options and `refreshMs` go on the terminal plugin entry in
 `~/.config/opencode/cli.json`. Keep the plugin installed in `opencode.json(c)`
 as well so its server RPC is available. OpenCode does not forward server plugin
-options to the automatically loaded TUI half (verified on 2.4.4); a matching
+options to the automatically loaded TUI half (verified on 2.7.0); a matching
 CLI entry supplies its options without rendering a second sidebar section.
 
 For example, to hide the even-use marker:
